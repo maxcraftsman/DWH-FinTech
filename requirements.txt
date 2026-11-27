@@ -1,0 +1,11 @@
+# Python runtime pinned to the project Docker Compose stack
+apache-airflow==2.9.1
+
+# dbt PostgreSQL transformation stack
+# Keep core and adapter aligned; these versions generated the validated artifacts.
+dbt-core==1.7.14
+dbt-postgres==1.7.14
+psycopg2-binary==2.9.9
+
+# Local transaction generator (generator/produce_transactions.py)
+Faker==25.2.0

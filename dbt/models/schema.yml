@@ -1,0 +1,39 @@
+version: 2
+
+sources:
+  - name: oltp_core
+    schema: raw_oltp
+    description: "Сырые транзакционные таблицы из процессинга (через FDW)"
+    tables:
+      - name: clients
+        description: "Профили клиентов банка (содержит PII)"
+      - name: transactions
+        description: "Поток карточных транзакций"
+
+models:
+  - name: stg_clients
+    description: "Слой ODS: клиенты с замаскированным ФИО и хэшированным номером карты (PCI DSS / 152-ФЗ)"
+    columns:
+      - name: client_id
+        tests:
+          - unique
+          - not_null
+      - name: card_number_hash
+        description: "SHA-256 хэш номера карты (PAN)"
+        tests:
+          - not_null
+
+  - name: stg_transactions
+    description: "Слой ODS: очищенные транзакции с проверкой валют ISO-4217"
+    columns:
+      - name: transaction_id
+        tests:
+          - unique
+          - not_null
+      - name: currency
+        tests:
+          - accepted_values:
+              values: ['RUB', 'USD', 'EUR']
+
+  - name: dm_daily_turnover
+    description: "Витрина управленческой отчетности: дневной оборот (GMV) и Approval Rate"

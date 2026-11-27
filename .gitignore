@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+airflow/logs/
+dbt/target/
+dbt/logs/
+.DS_Store

@@ -1,0 +1,23 @@
+source:
+  type: dbt
+  serviceName: fintech_postgres_dwh
+  sourceConfig:
+    config:
+      type: DBT
+      dbtConfigSource:
+        dbtConfigType: local
+        dbtCatalogFilePath: /opt/openmetadata/dbt-target/catalog.json
+        dbtManifestFilePath: /opt/openmetadata/dbt-target/manifest.json
+      dbtUpdateDescriptions: true
+      includeTags: true
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OM_JWT_TOKEN}

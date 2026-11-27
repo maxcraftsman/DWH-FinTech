@@ -1,0 +1,16 @@
+{
+  "name": "fintech-postgres-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "admin",
+    "database.password": "admin",
+    "database.dbname": "oltp_core",
+    "topic.prefix": "dbserver1",
+    "table.include.list": "public.clients,public.transactions",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_fintech_slot",
+    "decimal.handling.mode": "double"
+  }
+}
