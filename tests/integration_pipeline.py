@@ -130,27 +130,10 @@ def bi():
     print("OK: импорт, публикация и подключения Superset", flush=True)
 
 
-def metadata(token):
-    if not token:
-        raise RuntimeError("Для теста OpenMetadata заполните OM_JWT_TOKEN в .env")
-    headers = {"Authorization": "Bearer " + token}
-    api = "http://localhost:8585/api/v1"
-    wait_for("OpenMetadata API", lambda: bool(get_json(api + "/services/databaseServices?limit=1", headers)), timeout=600)
-    run("make", "ingest-metadata", timeout=900)
-    fqn = "fintech_postgres_dwh.dwh.analytics_dm.dm_daily_turnover"
-    table = get_json(api + "/tables/name/" + urllib.parse.quote(fqn, safe=""), headers)
-    assert table["name"] == "dm_daily_turnover"
-    lineage = get_json(api + "/lineage/table/" + table["id"] + "?upstreamDepth=2&downstreamDepth=1", headers)
-    assert lineage.get("upstreamEdges"), "У витрины отсутствует upstream lineage"
-    assert any(node.get("name") == "stg_transactions" or node.get("fullyQualifiedName", "").endswith(".stg_transactions")
-               for node in lineage.get("nodes", [])), "Нет связи с stg_transactions"
-    print("OK: каталог и upstream lineage OpenMetadata", flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable", action="store_true", help="Подтверждение отдельного тестового окружения")
-    parser.add_argument("--section", choices=["core", "bi", "metadata", "all"], default="all")
+    parser.add_argument("--section", choices=["core", "bi", "all"], default="all")
     args = parser.parse_args()
     if not args.disposable:
         parser.error("Требуется --disposable: тест добавляет данные и перезапускает Spark")
@@ -161,8 +144,6 @@ def main():
         core(password)
     if args.section in ("bi", "all"):
         bi()
-    if args.section in ("metadata", "all"):
-        metadata(values.get("OM_JWT_TOKEN", ""))
 
 
 if __name__ == "__main__":

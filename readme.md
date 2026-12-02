@@ -256,10 +256,4 @@ python tests/integration_pipeline.py --disposable --section bi
 
 После успешного пакетного контура проверяет повторный импорт, публикацию дашбордов и подключения к обеим базам. Не заменяет визуальную проверку всех графиков.
 
-```bash
-python tests/integration_pipeline.py --disposable --section metadata
-```
-
-После настройки `OM_JWT_TOKEN` проверяет загрузку метаданных, наличие витрины в каталоге и upstream lineage. Этот сценарий требует работающего OpenMetadata и токена ingestion-bot; в автоматическом CI без токена не выполняется.
-
-Отдельный workflow GitHub Actions `integration.yml` запускает первые два контура и бенчмарк на временном окружении; его результат независим от быстрого CI.
+Отдельный workflow GitHub Actions `integration.yml` запускает проверки потокового, пакетного и BI-контуров и бенчмарк на временном окружении; его результат независим от быстрого CI.
