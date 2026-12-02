@@ -12,7 +12,7 @@ from superset.app import create_app
 
 
 BUNDLES = (
-    ("/opt/superset/dashboards/risk_antifraud_dashboard.zip", "admin"),
+    ("/opt/superset/dashboards/risk_antifraud_dashboard.zip", os.environ["DEMO_DB_PASSWORD"]),
     ("/opt/superset/dashboards/executive_overview_dashboard.zip", "admin"),
 )
 PLACEHOLDER = "XXXXXXXXXX"
@@ -74,8 +74,8 @@ def main() -> None:
         # Always reset connection strings after import: existing datasource rows
         # are preserved by Superset and may retain stale or malformed URIs.
         uris = {
-            "FinTech ClickHouse Real-Time": "clickhousedb://admin:admin@clickhouse:8123/analytics",
-            "FinTech PostgreSQL DWH": "postgresql+psycopg2://admin:admin@postgres:5432/dwh",
+            "FinTech ClickHouse Real-Time": f"clickhousedb://admin:{os.environ['DEMO_DB_PASSWORD']}@clickhouse:8123/analytics",
+            "FinTech PostgreSQL DWH": f"postgresql+psycopg2://admin:{os.environ['DEMO_DB_PASSWORD']}@postgres:5432/dwh",
         }
         for database_name, uri in uris.items():
             database = db.session.query(Database).filter_by(database_name=database_name).one_or_none()

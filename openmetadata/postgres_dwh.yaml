@@ -6,7 +6,7 @@ source:
       type: Postgres
       username: admin
       authType:
-        password: admin
+        password: ${DEMO_DB_PASSWORD}
       hostPort: postgres:5432
       database: dwh
   sourceConfig:

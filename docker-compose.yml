@@ -4,8 +4,10 @@ x-airflow-common: &airflow-common
   image: apache/airflow:2.9.1-python3.11
   environment:
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://admin:admin@postgres:5432/airflow
-    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://admin:${DEMO_DB_PASSWORD:?run make setup}@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?run make setup}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${DEMO_APP_SECRET:?run make setup}
+    DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: '10'
     AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: '10'
@@ -27,12 +29,13 @@ services:
     command: ["postgres", "-c", "wal_level=logical"] # Обязательно для Debezium CDC
     environment:
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
       POSTGRES_DB: oltp_core
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U admin -d oltp_core"]
       interval: 5s
@@ -43,8 +46,9 @@ services:
     image: apache/kafka:3.7.1
     container_name: fintech-kafka
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
@@ -56,12 +60,14 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+      - kafka-data:/var/lib/kafka/data
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: fintech-kafka-ui
     ports:
-      - "8090:8080"
+      - "127.0.0.1:8090:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: fintech-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
@@ -73,7 +79,7 @@ services:
     image: quay.io/debezium/connect:2.6
     container_name: fintech-debezium
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     environment:
       BOOTSTRAP_SERVERS: kafka:9092
       GROUP_ID: 1
@@ -91,41 +97,55 @@ services:
   spark-streaming:
     image: apache/spark:3.5.0
     container_name: fintech-spark
-    user: "0:0"
+    user: "127.0.0.1:0:0"
     command: >
       /opt/spark/bin/spark-submit --conf spark.jars.ivy=/tmp/spark-ivy
       --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0,com.clickhouse:clickhouse-jdbc:0.6.0 
       /opt/spark-apps/antifraud_stream.py
     volumes:
-      - ./spark:/opt/spark-apps
+      - ./spark:/opt/spark-apps:ro
+      - spark-checkpoints:/checkpoints
+    environment:
+      DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
+      TZ: UTC
     depends_on:
-      - kafka
-      - clickhouse
+      clickhouse:
+        condition: service_healthy
+      kafka:
+        condition: service_started
 
   # 5. ClickHouse (OLAP)
   clickhouse:
     image: clickhouse/clickhouse-server:24.3-alpine
     container_name: fintech-clickhouse
     ports:
-      - "8123:8123"
-      - "19000:9000"
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:19000:9000"
     environment:
       CLICKHOUSE_DB: analytics
       CLICKHOUSE_USER: admin
-      CLICKHOUSE_PASSWORD: admin
+      CLICKHOUSE_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    volumes:
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ['CMD-SHELL', 'clickhouse-client --user admin --password "$CLICKHOUSE_PASSWORD" --query "SELECT count() FROM analytics.fraud_alerts"']
+      interval: 5s
+      retries: 20
 
   # 6. Apache Airflow
   airflow-init:
     <<: *airflow-common
     command: >
-      bash -c "airflow db migrate && if airflow users list --output json | grep -q 'admin'; then echo 'Airflow admin user already exists'; else airflow users create --username admin --firstname Admin --lastname User --role Admin --email admin@example.com --password admin; fi"
+      bash -c "airflow db migrate && if airflow users list --output json | grep -q 'admin'; then echo 'Airflow admin user already exists'; else airflow users create --username admin --firstname Admin --lastname User --role Admin --email admin@example.com --password ${DEMO_DB_PASSWORD:?run make setup}; fi"
 
   airflow-webserver:
     <<: *airflow-common
     container_name: fintech-airflow-web
     command: webserver
     ports:
-      - "18080:8080"
+      - "127.0.0.1:18080:8080"
     depends_on:
       - airflow-init
 
@@ -141,13 +161,14 @@ services:
     image: apache/superset:3.1.1
     container_name: fintech-superset
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8088:8088"
     environment:
-      SUPERSET_SECRET_KEY: "fintech_super_secret_key"
+      SUPERSET_SECRET_KEY: ${DEMO_APP_SECRET:?run make setup}
+      DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
     volumes:
       - ./superset:/opt/superset/dashboards:ro
     command: >
-      bash -c "superset db upgrade && superset fab create-admin --username admin --firstname Admin --lastname User --email admin@superset.com --password admin && superset init && superset run -p 8088 -h 0.0.0.0"
+      bash -c "superset db upgrade && superset fab create-admin --username admin --firstname Admin --lastname User --email admin@superset.com --password ${DEMO_DB_PASSWORD:?run make setup} && superset init && superset run -p 8088 -h 0.0.0.0"
 
   # 8. OpenMetadata + Elasticsearch (для Data Catalog & Lineage)
   elasticsearch:
@@ -167,7 +188,7 @@ services:
       DB_SCHEME: postgresql
       DB_USE_SSL: "false"
       DB_USER: admin
-      DB_USER_PASSWORD: admin
+      DB_USER_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
       DB_HOST: postgres
       DB_PORT: 5432
       OM_DATABASE: openmetadata
@@ -183,14 +204,14 @@ services:
     image: docker.getcollate.io/openmetadata/server:1.4.0
     container_name: fintech-openmetadata
     ports:
-      - "8585:8585"
+      - "127.0.0.1:8585:8585"
     environment:
       JAVA_OPTS: "-Xms512m -Xmx1024m" # Защита от переполнения памяти WSL
       DB_DRIVER_CLASS: org.postgresql.Driver
       DB_SCHEME: postgresql
       DB_USE_SSL: "false"
       DB_USER: admin
-      DB_USER_PASSWORD: admin
+      DB_USER_PASSWORD: ${DEMO_DB_PASSWORD:?run make setup}
       DB_HOST: postgres
       DB_PORT: 5432
       OM_DATABASE: openmetadata
@@ -202,3 +223,9 @@ services:
     depends_on:
       openmetadata-migrate:
         condition: service_completed_successfully
+
+volumes:
+  spark-checkpoints:
+  clickhouse-data:
+  postgres-data:
+  kafka-data:

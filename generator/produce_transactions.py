@@ -1,3 +1,4 @@
+import os
 import time
 import uuid
 import random
@@ -9,7 +10,7 @@ fake = Faker("ru_RU")
 conn = psycopg2.connect(
     dbname="oltp_core",
     user="admin",
-    password="admin",
+    password=os.environ["DEMO_DB_PASSWORD"],
     host="localhost",
     port="5432"
 )
