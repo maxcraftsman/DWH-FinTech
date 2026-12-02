@@ -13,7 +13,7 @@ from superset.app import create_app
 
 BUNDLES = (
     ("/opt/superset/dashboards/risk_antifraud_dashboard.zip", os.environ["DEMO_DB_PASSWORD"]),
-    ("/opt/superset/dashboards/executive_overview_dashboard.zip", "admin"),
+    ("/opt/superset/dashboards/executive_overview_dashboard.zip", os.environ["DEMO_DB_PASSWORD"]),
 )
 PLACEHOLDER = "XXXXXXXXXX"
 

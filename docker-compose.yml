@@ -37,7 +37,7 @@ services:
       - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d oltp_core"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U admin -d oltp_core"]
       interval: 5s
       retries: 5
 
@@ -97,10 +97,11 @@ services:
   spark-streaming:
     image: apache/spark:3.5.0
     container_name: fintech-spark
-    user: "127.0.0.1:0:0"
+    user: "0:0"
     command: >
       /opt/spark/bin/spark-submit --conf spark.jars.ivy=/tmp/spark-ivy
-      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0,com.clickhouse:clickhouse-jdbc:0.6.0 
+      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 
+      --py-files /opt/spark-apps/clickhouse_sink.py
       /opt/spark-apps/antifraud_stream.py
     volumes:
       - ./spark:/opt/spark-apps:ro
@@ -147,14 +148,16 @@ services:
     ports:
       - "127.0.0.1:18080:8080"
     depends_on:
-      - airflow-init
+      airflow-init:
+        condition: service_completed_successfully
 
   airflow-scheduler:
     <<: *airflow-common
     container_name: fintech-airflow-scheduler
     command: scheduler
     depends_on:
-      - airflow-init
+      airflow-init:
+        condition: service_completed_successfully
 
   # 7. Apache Superset
   superset:

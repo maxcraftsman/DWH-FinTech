@@ -1,6 +1,6 @@
 .PHONY: setup test benchmark reset  up down init-cdc generate-traffic test-dq ingest-metadata import-dashboards
 
-NETWORK_NAME := $(shell docker compose config --format json 2>/dev/null | python -c 'import json,sys; print(json.load(sys.stdin)["name"]+"_default")' 2>/dev/null)
+NETWORK_NAME = $(shell docker compose config --format json 2>/dev/null | python -c 'import json,sys; print(json.load(sys.stdin)["name"]+"_default")' 2>/dev/null)
 -include .env
 export DEMO_DB_PASSWORD
 
@@ -16,12 +16,11 @@ benchmark:
 up:
 	@docker compose up -d postgres kafka elasticsearch clickhouse
 	@echo "Waiting for PostgreSQL readiness..."
-	@until docker compose exec -T postgres pg_isready -U admin -d oltp_core >/dev/null 2>&1; do sleep 3; done
+	@for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -h 127.0.0.1 -U admin -d oltp_core >/dev/null 2>&1 && exit 0; sleep 3; done; echo "PostgreSQL readiness timeout"; exit 1
 	@docker compose up -d debezium kafka-ui
 	@echo "Waiting for Debezium REST API..."
-	@until curl -fsS http://localhost:8083/connectors >/dev/null 2>&1; do sleep 5; done
+	@for i in $(seq 1 60); do curl --max-time 5 -fsS http://localhost:8083/connectors >/dev/null 2>&1 && exit 0; sleep 5; done; echo "Debezium readiness timeout"; exit 1
 	@$(MAKE) init-cdc
-	@docker compose run --rm openmetadata-migrate
 	@docker compose up -d airflow-webserver airflow-scheduler superset openmetadata-server
 	@docker compose up -d spark-streaming
 

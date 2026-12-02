@@ -7,7 +7,7 @@ from pyspark.sql.types import StructType, StructField, StringType, DoubleType, L
 from clickhouse_sink import write_partition
 
 def main():
-    spark = SparkSession.builder.appName("FinTechAntiFraudStreaming").getOrCreate()
+    spark = SparkSession.builder.appName("FinTechAntiFraudStreaming").config("spark.sql.session.timeZone", "UTC").getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     fields = StructType([
         StructField("transaction_id", StringType()),
