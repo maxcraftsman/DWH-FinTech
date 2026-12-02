@@ -1,4 +1,4 @@
-version: '3.8'
+
 
 x-airflow-common: &airflow-common
   image: apache/airflow:2.9.1-python3.11
@@ -131,7 +131,7 @@ services:
       - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - clickhouse-data:/var/lib/clickhouse
     healthcheck:
-      test: ['CMD-SHELL', 'clickhouse-client --user admin --password "$CLICKHOUSE_PASSWORD" --query "SELECT count() FROM analytics.fraud_alerts"']
+      test: ['CMD-SHELL', 'clickhouse-client --user admin --password "$$CLICKHOUSE_PASSWORD" --query "SELECT count() FROM analytics.fraud_alerts"']
       interval: 5s
       retries: 20
 

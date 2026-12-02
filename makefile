@@ -14,13 +14,20 @@ benchmark:
 	python scripts/benchmark.py
 
 up:
+	@test -f .env || python scripts/setup_env.py
 	@docker compose up -d postgres kafka elasticsearch clickhouse
 	@echo "Waiting for PostgreSQL readiness..."
-	@for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -h 127.0.0.1 -U admin -d oltp_core >/dev/null 2>&1 && exit 0; sleep 3; done; echo "PostgreSQL readiness timeout"; exit 1
+	@timeout=180; until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U admin -d oltp_core >/dev/null 2>&1; do \
+		if [ $$timeout -le 0 ]; then echo "PostgreSQL readiness timeout"; exit 1; fi; \
+		sleep 3; timeout=$$((timeout - 3)); \
+	done
 	@docker compose up -d debezium kafka-ui
 	@echo "Waiting for Debezium REST API..."
-	@for i in $(seq 1 60); do curl --max-time 5 -fsS http://localhost:8083/connectors >/dev/null 2>&1 && exit 0; sleep 5; done; echo "Debezium readiness timeout"; exit 1
-	@$(MAKE) init-cdc
+	@timeout=300; until curl --max-time 5 -fsS http://localhost:8083/connectors >/dev/null 2>&1; do \
+		if [ $$timeout -le 0 ]; then echo "Debezium readiness timeout"; exit 1; fi; \
+		sleep 5; timeout=$$((timeout - 5)); \
+	done
+	@make init-cdc
 	@docker compose up -d airflow-webserver airflow-scheduler superset openmetadata-server
 	@docker compose up -d spark-streaming
 
@@ -28,6 +35,10 @@ init-cdc:
 	python scripts/init_cdc.py
 
 generate-traffic:
+	@test -n "$(DEMO_DB_PASSWORD)" || (echo "DEMO_DB_PASSWORD is missing; run make setup first."; exit 1)
+	@docker compose up -d postgres
+	@echo "Waiting for PostgreSQL readiness..."
+	@until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U admin -d oltp_core >/dev/null 2>&1; do sleep 2; done
 	@echo "Starting transaction and fraud-event generator..."
 	python generator/produce_transactions.py
 
