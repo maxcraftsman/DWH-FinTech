@@ -83,7 +83,40 @@ def main() -> None:
                 raise RuntimeError(f"Imported database not found: {database_name}")
             database.sqlalchemy_uri = uri
         db.session.commit()
-        print("Datasource connection URIs synchronized with Compose services")
+        from superset.models.dashboard import Dashboard
+        dashboard_titles = {
+            "Risk & Anti-Fraud Monitor (Real-Time)",
+            "Executive FinTech Overview (Batch DWH)",
+        }
+        for dashboard in db.session.query(Dashboard).all():
+            if dashboard.dashboard_title.strip() in dashboard_titles:
+                dashboard.published = True
+
+        # Superset's dashboard importer does not overwrite existing charts.
+        # Align any existing chart configuration with the updated bundle fields.
+        from superset.connectors.sqla.models import SqlaTable
+        dataset = db.session.query(SqlaTable).filter_by(table_name="fraud_alerts").one_or_none()
+        if dataset is None:
+            raise RuntimeError("Imported ClickHouse dataset fraud_alerts was not found")
+        for column in dataset.columns:
+            if column.column_name == "detected_at":
+                column.column_name = "event_time"
+                column.is_dttm = True
+            elif column.column_name == "event_time":
+                column.is_dttm = True
+        dataset.main_dttm_col = "event_time"
+
+        from superset.models.slice import Slice
+        for chart in db.session.query(Slice).all():
+            params = chart.params
+            changed = False
+            if "detected_at" in params:
+                params = params.replace("detected_at", "event_time")
+                changed = True
+            if changed:
+                chart.params = params
+        db.session.commit()
+        print("Datasource URIs synchronized; dashboards published; chart time fields aligned")
 
 
 if __name__ == "__main__":

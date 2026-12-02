@@ -70,7 +70,7 @@ make generate-traffic
 1. **Kafka UI** (`http://localhost:8090`): убедитесь, что появились топик `dbserver1.public.transactions` (текущий CDC-коннектор подписан только на транзакции).
 2. **ClickHouse** (проверка пойманных PySpark фрод-алертов):
    ```bash
-   docker compose exec -T clickhouse sh -c 'clickhouse-client --user admin --password "$CLICKHOUSE_PASSWORD" --query "SELECT * FROM analytics.fraud_alerts LIMIT 5"'
+   docker compose exec -T clickhouse clickhouse-client --user admin --password $env:DEMO_DB_PASSWORD --database analytics --query 'SELECT * FROM analytics.fraud_alerts LIMIT 5'
    ```
 
 `fraud_alerts` — представление с логической дедупликацией, а `fraud_alerts_raw` — сырая таблица, в которой при повторной доставке могут появляться физические дубликаты. Пороговое правило формирует алерты, а не блокирует реальные платежи.
