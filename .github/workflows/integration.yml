@@ -32,6 +32,12 @@ jobs:
           docker compose up -d kafka debezium
           timeout 300 bash -c 'until curl --max-time 5 -fsS http://localhost:8083/connectors >/dev/null 2>&1; do sleep 5; done'
           make init-cdc
+      - name: Подготовка прав доступа Airflow на Linux
+        run: |
+          mkdir -p airflow/logs
+          sudo chgrp -R 0 airflow/logs dbt
+          sudo chmod -R g+rwX airflow/logs dbt
+          docker compose run --rm --no-deps --entrypoint /bin/bash airflow-init -c 'id && test -w /opt/airflow/logs && test -w /opt/airflow/dbt'
       - name: Инициализация и запуск Airflow
         run: docker compose up -d airflow-scheduler
       - name: Запуск Spark
