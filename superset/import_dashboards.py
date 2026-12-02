@@ -12,8 +12,8 @@ from superset.app import create_app
 
 
 BUNDLES = (
-    ("/opt/superset/dashboards/risk_antifraud_dashboard.zip", "admin"),
-    ("/opt/superset/dashboards/executive_overview_dashboard.zip", "admin"),
+    ("/opt/superset/dashboards/risk_antifraud_dashboard.zip", os.environ["DEMO_DB_PASSWORD"]),
+    ("/opt/superset/dashboards/executive_overview_dashboard.zip", os.environ["DEMO_DB_PASSWORD"]),
 )
 PLACEHOLDER = "XXXXXXXXXX"
 
@@ -74,8 +74,8 @@ def main() -> None:
         # Always reset connection strings after import: existing datasource rows
         # are preserved by Superset and may retain stale or malformed URIs.
         uris = {
-            "FinTech ClickHouse Real-Time": "clickhousedb://admin:admin@clickhouse:8123/analytics",
-            "FinTech PostgreSQL DWH": "postgresql+psycopg2://admin:admin@postgres:5432/dwh",
+            "FinTech ClickHouse Real-Time": f"clickhousedb://admin:{os.environ['DEMO_DB_PASSWORD']}@clickhouse:8123/analytics",
+            "FinTech PostgreSQL DWH": f"postgresql+psycopg2://admin:{os.environ['DEMO_DB_PASSWORD']}@postgres:5432/dwh",
         }
         for database_name, uri in uris.items():
             database = db.session.query(Database).filter_by(database_name=database_name).one_or_none()
@@ -83,7 +83,40 @@ def main() -> None:
                 raise RuntimeError(f"Imported database not found: {database_name}")
             database.sqlalchemy_uri = uri
         db.session.commit()
-        print("Datasource connection URIs synchronized with Compose services")
+        from superset.models.dashboard import Dashboard
+        dashboard_titles = {
+            "Risk & Anti-Fraud Monitor (Real-Time)",
+            "Executive FinTech Overview (Batch DWH)",
+        }
+        for dashboard in db.session.query(Dashboard).all():
+            if dashboard.dashboard_title.strip() in dashboard_titles:
+                dashboard.published = True
+
+        # Superset's dashboard importer does not overwrite existing charts.
+        # Align any existing chart configuration with the updated bundle fields.
+        from superset.connectors.sqla.models import SqlaTable
+        dataset = db.session.query(SqlaTable).filter_by(table_name="fraud_alerts").one_or_none()
+        if dataset is None:
+            raise RuntimeError("Imported ClickHouse dataset fraud_alerts was not found")
+        for column in dataset.columns:
+            if column.column_name == "detected_at":
+                column.column_name = "event_time"
+                column.is_dttm = True
+            elif column.column_name == "event_time":
+                column.is_dttm = True
+        dataset.main_dttm_col = "event_time"
+
+        from superset.models.slice import Slice
+        for chart in db.session.query(Slice).all():
+            params = chart.params
+            changed = False
+            if "detected_at" in params:
+                params = params.replace("detected_at", "event_time")
+                changed = True
+            if changed:
+                chart.params = params
+        db.session.commit()
+        print("Datasource URIs synchronized; dashboards published; chart time fields aligned")
 
 
 if __name__ == "__main__":

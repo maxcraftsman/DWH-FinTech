@@ -14,7 +14,7 @@ def sla_miss_callback(dag, task_list, blocking_task_list, slas, blocking_tis):
     """Алертинг при нарушении SLA (критично для регуляторной и управленческой отчетности в финтехе)."""
     logger.error(
         f"[FINTECH SLA ALERT] Нарушен SLA в DAG '{dag.dag_id}'! "
-        f"Задержанные задачи: {[t.task_id for t in task_list]}"
+        f"Задержанные задачи: {task_list}"
     )
 
 
@@ -49,10 +49,10 @@ with DAG(
     tags=["fintech", "dwh", "dbt", "data-quality", "dama-dmbok"],
 ) as dag:
 
-    # 1. Проверка валидности моделей и доступности источников (без проверки git)
+    # 1. Проверка свежести транзакций
     check_sources = BashOperator(
         task_id="dbt_source_freshness_check",
-        bash_command=f"{DBT_CMD_PREFIX} && dbt compile --profiles-dir .",
+        bash_command=f"{DBT_CMD_PREFIX} && dbt source freshness --select source:oltp_core.transactions --profiles-dir .",
     )
 
     # 2. Построение слоев ODS (маскирование PII, SHA-256) и Data Marts (GMV, Approval Rate)

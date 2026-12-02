@@ -1,0 +1,22 @@
+name: Demo platform checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q airflow spark scripts generator superset
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/setup_env.py && docker compose config --quiet
+      - name: Validate ClickHouse duplicate reads
+        run: |
+          docker compose up -d --wait --wait-timeout 180 clickhouse
+          printf '%s\n' "INSERT INTO analytics.fraud_alerts_raw VALUES ('replay-test','synthetic',120001,'RUB','HIGH_AMOUNT_THRESHOLD','2026-01-01 00:00:00'),('replay-test','synthetic',120001,'RUB','HIGH_AMOUNT_THRESHOLD','2026-01-01 00:00:00')" | docker compose exec -T clickhouse sh -c 'clickhouse-client --user admin --password "$CLICKHOUSE_PASSWORD"'
+          test "$(docker compose exec -T clickhouse sh -c 'clickhouse-client --user admin --password "$CLICKHOUSE_PASSWORD" --query "SELECT count() FROM analytics.fraud_alerts"')" = 1
+      - if: always()
+        run: docker compose down -v

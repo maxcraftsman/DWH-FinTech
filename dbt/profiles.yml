@@ -5,7 +5,7 @@ fintech_profile:
       type: postgres
       host: postgres
       user: admin
-      password: admin
+      password: "{{ env_var('DEMO_DB_PASSWORD') }}"
       port: 5432
       dbname: dwh
       schema: analytics

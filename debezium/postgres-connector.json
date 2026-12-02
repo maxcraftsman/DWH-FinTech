@@ -5,10 +5,10 @@
     "database.hostname": "postgres",
     "database.port": "5432",
     "database.user": "admin",
-    "database.password": "admin",
+    "database.password": "__DEMO_DB_PASSWORD__",
     "database.dbname": "oltp_core",
     "topic.prefix": "dbserver1",
-    "table.include.list": "public.clients,public.transactions",
+    "table.include.list": "public.transactions",
     "plugin.name": "pgoutput",
     "slot.name": "debezium_fintech_slot",
     "decimal.handling.mode": "double"

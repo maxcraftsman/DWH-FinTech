@@ -48,18 +48,11 @@ BEGIN
 END
 $$;
 
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_user_mappings m
-        JOIN pg_foreign_server s ON s.oid = m.srvid
-        WHERE s.srvname = 'oltp_server' AND m.umuser = (SELECT oid FROM pg_roles WHERE rolname = 'admin')
-    ) THEN
-        CREATE USER MAPPING FOR admin SERVER oltp_server
-            OPTIONS (user 'admin', password 'admin');
-    END IF;
-END
-$$;
+\getenv demo_password POSTGRES_PASSWORD
+SELECT format('CREATE USER MAPPING FOR admin SERVER oltp_server OPTIONS (user %L, password %L)', 'admin', :'demo_password')
+WHERE NOT EXISTS (
+    SELECT 1 FROM pg_user_mappings WHERE srvname = 'oltp_server' AND usename = 'admin'
+)\gexec
 
 CREATE SCHEMA IF NOT EXISTS raw_oltp AUTHORIZATION admin;
 CREATE FOREIGN TABLE IF NOT EXISTS raw_oltp.clients (

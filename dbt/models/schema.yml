@@ -9,10 +9,14 @@ sources:
         description: "Профили клиентов банка (содержит PII)"
       - name: transactions
         description: "Поток карточных транзакций"
+        loaded_at_field: created_at
+        freshness:
+          warn_after: {count: 30, period: minute}
+          error_after: {count: 60, period: minute}
 
 models:
   - name: stg_clients
-    description: "Слой ODS: клиенты с замаскированным ФИО и хэшированным номером карты (PCI DSS / 152-ФЗ)"
+    description: "Слой ODS: клиенты с замаскированным ФИО и хэшированным номером карты (демонстрационные синтетические данные)"
     columns:
       - name: client_id
         tests:
