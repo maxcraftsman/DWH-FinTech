@@ -108,8 +108,10 @@ End-to-end демонстрационная дата-платформа для �
 
 2. **Установите локальные Python-зависимости:**
    ```bash
-   python -m pip install -r requirements.txt
+   python -m pip install psycopg2-binary==2.9.9 Faker==25.2.0
    ```
+
+   Для локального генератора и бенчмарка достаточно этих двух зависимостей. Airflow и dbt устанавливаются в контейнерах; полный `requirements.txt` предназначен для разработки с локальным Python-стеком, а не для обычного запуска Docker Compose.
 
 3. **Подготовьте локальные секреты:**
    ```bash
@@ -172,7 +174,8 @@ DWH-FinTech/
 ├── requirements.txt                      # Зависимости для Python-генератора
 ├── readme.md                             # Подробная документация с архитектурой и DAMA-DMBOK
 ├── QUICKSTART.md                         # Пошаговое руководство по запуску
-├── .github/workflows/ci.yml               # Автоматические проверки
+├── .github/workflows/ci.yml               # Быстрые автоматические проверки
+├── .github/workflows/integration.yml      # Сквозные проверки
 ├── clickhouse/
 │   └── init.sql                          # Таблица алертов и дедуплицированное представление
 ├── airflow/
@@ -209,8 +212,12 @@ DWH-FinTech/
 │   ├── init_cdc.py                       # Регистрация CDC-коннектора
 │   └── benchmark.py                      # Измерение времени доставки синтетических алертов
 ├── tests/
-│   └── test_sink.py                      # Модульные тесты записи
+│   ├── test_sink.py                      # Модульные тесты записи
+│   ├── test_setup_env.py                 # Проверка сохранения секретов
+│   ├── integration_pipeline.py           # Сквозные проверки
+│   └── verify_superset.py                # Проверки внутри контейнера Superset
 └── superset/
+    ├── Dockerfile                        # Superset с драйвером ClickHouse
     ├── import_dashboards.py              # Импорт архивов и настройка подключений
     ├── risk_antifraud_dashboard.zip      # Экспорт дашборда Real-Time Anti-Fraud
     └── executive_overview_dashboard.zip  # Экспорт дашборда Batch DWH
@@ -233,3 +240,26 @@ make benchmark
 ```
 
 Сценарий записывает 1000 синтетических транзакций, ожидает появления уникальных алертов в ClickHouse и выводит JSON с числом ожидаемых и полученных событий, временем вставки, временем после commit и наблюдаемой скоростью доставки. При таймауте или несовпадении числа событий возвращается ненулевой код. Это локальная проверка, а не доказательство промышленной пропускной способности. Подтвержденные результаты нагрузочных измерений пока не опубликованы.
+
+
+### Сквозные проверки (отдельный тестовый стенд)
+
+```bash
+python tests/integration_pipeline.py --disposable --section core
+```
+
+Проверяет прохождение синтетических транзакций через CDC, Kafka, Spark и ClickHouse, пороговое правило, восстановление после остановки Spark, выполнение DAG Airflow, DQ/reconciliation и историю SCD2. Добавляет тестовые записи и перезапускает Spark; не запускайте на стенде с важными данными.
+
+```bash
+python tests/integration_pipeline.py --disposable --section bi
+```
+
+После успешного пакетного контура проверяет повторный импорт, публикацию дашбордов и подключения к обеим базам. Не заменяет визуальную проверку всех графиков.
+
+```bash
+python tests/integration_pipeline.py --disposable --section metadata
+```
+
+После настройки `OM_JWT_TOKEN` проверяет загрузку метаданных, наличие витрины в каталоге и upstream lineage. Этот сценарий требует работающего OpenMetadata и токена ingestion-bot; в автоматическом CI без токена не выполняется.
+
+Отдельный workflow GitHub Actions `integration.yml` запускает первые два контура и бенчмарк на временном окружении; его результат независим от быстрого CI.
